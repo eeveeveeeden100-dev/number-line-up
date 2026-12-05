@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>數字排排隊</title>
+<style>
+  :root {
+    --bg-1: #101a33;
+    --bg-2: #1b2a4e;
+    --ink: #f2f6ff;
+    --muted: #9fb0d0;
+    --card-1: #ffffff;
+    --card-2: #dfe8ff;
+    --card-ink: #14224a;
+    --accent: #ffc247;
+    --ok: #3ddc97;
+    --bad: #ff6b7a;
+    --radius: 22px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: "PingFang TC", "Hiragino Sans TC", "Microsoft JhengHei",
+                 "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 620px at 12% -8%, #2b4278 0%, transparent 62%),
+      radial-gradient(900px 560px at 92% 108%, #3a2a5e 0%, transparent 60%),
+      linear-gradient(160deg, var(--bg-1), var(--bg-2));
+    min-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px 32px;
+    overflow-x: hidden;
+  }
+
+  /* 背景細格線，增加遊戲感 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 46px 46px;
+    pointer-events: none;
+    mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 78%);
+  }
+
+  .shell {
+    position: relative;
+    width: 100%;
+    max-width: 760px;
+    text-align: center;
+  }
+
+  /* ---------- 標題 ---------- */
+  .title {
+    margin: 0 0 6px;
+    font-size: clamp(30px, 7vw, 46px);
+    font-weight: 800;
+    letter-spacing: .06em;
+    background: linear-gradient(100deg, #ffffff 10%, #ffd889 48%, #8fc4ff 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 12px 34px rgba(0,0,0,.28);
+  }
+
+  .subtitle {
+    margin: 0 0 22px;
+    font-size: clamp(13px, 3.4vw, 15px);
+    color: var(--muted);
+    letter-spacing: .04em;
+    line-height: 1.6;
+  }
+
+  /* ---------- 狀態列 ---------- */
+  .hud {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 7px 15px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.14);
+    font-size: 13px;
+    color: var(--muted);
+    backdrop-filter: blur(6px);
+    white-space: nowrap;
+  }
+
+  .pill b {
+    font-size: 17px;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+  }
+
+  .pill.accent { border-color: rgba(255,194,71,.45); }
+  .pill.accent b { color: var(--accent); }
+
+  /* ---------- 卡片區 ---------- */
+  .board {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(10px, 2.6vw, 20px);
+    margin: clamp(18px, 4vw, 30px) auto clamp(18px, 4vw, 26px);
+    padding: 0;
+    perspective: 1200px;
+  }
+
+  .card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 3 / 4;
+    border: none;
+    border-radius: var(--radius);
+    background: linear-gradient(155deg, var(--card-1), var(--card-2));
+    color: var(--card-ink);
+    font-family: inherit;
+    font-size: clamp(38px, 12vw, 68px);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    box-shadow:
+      0 16px 34px -14px rgba(4,10,28,.75),
+      inset 0 -6px 0 rgba(20,34,74,.10),
+      inset 0 2px 0 rgba(255,255,255,.9);
+    transition: transform .18s cubic-bezier(.34,1.56,.64,1),
+                box-shadow .18s ease,
+                background .22s ease,
+                color .22s ease,
+                opacity .28s ease;
+    user-select: none;
+    will-change: transform;
+    overflow: hidden;
+  }
+
+  /* 卡片左上角的順位徽章 */
+  .card::after {
+    content: attr(data-rank);
+    position: absolute;
+    top: 9px;
+    left: 11px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--ok);
+    border-radius: 999px;
+    padding: 2px 8px;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .2s ease, transform .2s ease;
+    letter-spacing: .02em;
+  }
+
+  .card:hover:not(:disabled) {
+    transform: translateY(-8px) scale(1.03);
+    box-shadow:
+      0 26px 46px -16px rgba(4,10,28,.85),
+      inset 0 -6px 0 rgba(20,34,74,.10),
+      inset 0 2px 0 rgba(255,255,255,.9);
+  }
+
+  .card:active:not(:disabled) { transform: translateY(-2px) scale(.985); }
+
+  .card:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 4px;
+  }
+
+  /* 已選中 */
+  .card.picked {
+    background: linear-gradient(155deg, #7ef0bd, #2fc98a);
+    color: #06281a;
+    cursor: default;
+    transform: translateY(-4px) scale(1.02);
+    box-shadow:
+      0 20px 40px -14px rgba(61,220,151,.55),
+      inset 0 -6px 0 rgba(6,40,26,.16),
+      inset 0 2px 0 rgba(255,255,255,.55);
+  }
+
+  .card.picked::after {
+    opacity: 1;
+    transform: translateY(0);
+    background: #06281a;
+  }
+
+  /* 結算時的對錯標記 */
+  .card.correct { background: linear-gradient(155deg, #7ef0bd, #2fc98a); color: #06281a; }
+  .card.wrong {
+    background: linear-gradient(155deg, #ffb3bb, #ff6b7a);
+    color: #3a0510;
+    animation: shake .42s ease;
+  }
+  .card.dim { opacity: .42; }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    22% { transform: translateX(-9px) rotate(-1.6deg); }
+    46% { transform: translateX(8px) rotate(1.4deg); }
+    72% { transform: translateX(-4px) rotate(-.8deg); }
+  }
+
+  /* 卡片錯開入場 */
+  .card { animation: dealIn .46s cubic-bezier(.22,1.1,.36,1) backwards; }
+  .card:nth-child(1) { animation-delay: .02s; }
+  .card:nth-child(2) { animation-delay: .09s; }
+  .card:nth-child(3) { animation-delay: .16s; }
+
+  @keyframes dealIn {
+    from { opacity: 0; transform: translateY(26px) rotateX(-22deg) scale(.92); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* ---------- 提示列 ---------- */
+  .hint {
+    min-height: 26px;
+    font-size: clamp(14px, 3.6vw, 16px);
+    color: var(--muted);
+    letter-spacing: .03em;
+    transition: color .2s ease;
+    margin-bottom: 18px;
+  }
+  .hint.good { color: var(--ok); }
+  .hint.bad { color: var(--bad); }
+
+  /* ---------- 按鈕 ---------- */
+  .actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    padding: 13px 30px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform .16s cubic-bezier(.34,1.56,.64,1),
+                box-shadow .16s ease, background .2s ease, opacity .2s;
+  }
+
+  .btn:active { transform: translateY(1px) scale(.98); }
+  .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  .btn-primary {
+    background: linear-gradient(100deg, #ffd889, #ffb524);
+    color: #3a2500;
+    box-shadow: 0 14px 30px -12px rgba(255,181,36,.85), inset 0 2px 0 rgba(255,255,255,.55);
+  }
+  .btn-primary:hover { transform: translateY(-2px); }
+
+  .btn-ghost {
+    background: rgba(255,255,255,.07);
+    color: var(--ink);
+    border-color: rgba(255,255,255,.2);
+  }
+  .btn-ghost:hover { background: rgba(255,255,255,.13); transform: translateY(-2px); }
+
+  .btn[hidden] { display: none; }
+
+  /* ---------- 結算面板 ---------- */
+  .result {
+    margin: 0 auto 20px;
+    max-width: 480px;
+    padding: 22px 24px;
+    border-radius: 20px;
+    background: rgba(255,255,255,.055);
+    border: 1px solid rgba(255,255,255,.13);
+    backdrop-filter: blur(10px);
+    animation: popIn .34s cubic-bezier(.22,1.2,.36,1);
+  }
+  .result[hidden] { display: none; }
+
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(12px) scale(.97); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .result-head {
+    font-size: clamp(20px, 5vw, 26px);
+    font-weight: 800;
+    margin: 0 0 6px;
+    letter-spacing: .04em;
+  }
+  .result-head.win  { color: var(--ok); }
+  .result-head.lose { color: var(--bad); }
+
+  .result-line {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.85;
+    letter-spacing: .03em;
+  }
+  .result-line b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .result-order {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--ink);
+    flex-wrap: wrap;
+  }
+  .result-order span.chip {
+    padding: 4px 13px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.11);
+    border: 1px solid rgba(255,255,255,.14);
+  }
+  .result-order .arrow { color: var(--muted); font-weight: 400; }
+
+  .footnote {
+    margin-top: 26px;
+    font-size: 12px;
+    color: rgba(159,176,208,.72);
+    letter-spacing: .05em;
+  }
+
+  @media (max-width: 380px) {
+    .card { border-radius: 16px; }
+    .btn { padding: 12px 22px; font-size: 14px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="shell">
+  <h1 class="title">數字排排隊</h1>
+  <p class="subtitle">三張打亂的數字卡，請由小到大依序點選。</p>
+
+  <div class="hud">
+    <span class="pill">第 <b id="round">1</b> 關</span>
+    <span class="pill">得分 <b id="score">0</b></span>
+    <span class="pill accent">連勝 <b id="streak">0</b></span>
+  </div>
+
+  <div class="board" id="board" role="group" aria-label="數字卡片"></div>
+
+  <p class="hint" id="hint" aria-live="polite">請點選最小的數字。</p>
+
+  <section class="result" id="result" hidden aria-live="polite">
+    <p class="result-head" id="resultHead">排隊完成！</p>
+    <p class="result-line" id="resultLine"></p>
+    <div class="result-order" id="resultOrder"></div>
+  </section>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="nextBtn" hidden>下一關</button>
+    <button class="btn btn-ghost" id="resetBtn">重新開始</button>
+  </div>
+
+  <p class="footnote">也可以用鍵盤：數字鍵 1–3 選卡，Enter 進下一關</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var CARD_COUNT = 3;
+
+  var el = {
+    board:      document.getElementById("board"),
+    hint:       document.getElementById("hint"),
+    round:      document.getElementById("round"),
+    score:      document.getElementById("score"),
+    streak:     document.getElementById("streak"),
+    result:     document.getElementById("result"),
+    resultHead: document.getElementById("resultHead"),
+    resultLine: document.getElementById("resultLine"),
+    resultOrder:document.getElementById("resultOrder"),
+    nextBtn:    document.getElementById("nextBtn"),
+    resetBtn:   document.getElementById("resetBtn")
+  };
+
+  var state = {
+    round: 1,
+    score: 0,
+    streak: 0,
+    numbers: [],      // 畫面上的卡片數值（已打亂）
+    picked: [],       // 玩家依序點選的索引
+    finished: false
+  };
+
+  /* ---------- 工具 ---------- */
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  // 從 1–99 抽出不重複的 n 個數字，回傳已打亂的陣列
+  function makeNumbers(n) {
+    var pool = [];
+    for (var i = 1; i <= 99; i++) pool.push(i);
+
+    // Fisher–Yates 洗牌
+    for (var j = pool.length - 1; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var t = pool[j]; pool[j] = pool[k]; pool[k] = t;
+    }
+
+    var picked = pool.slice(0, n);
+
+    // 避免剛好就是由小到大（太簡單）或含連續數字（容易混淆視覺）
+    var sorted = picked.slice().sort(function (a, b) { return a - b; });
+    var alreadyOrdered = picked.every(function (v, idx) { return v === sorted[idx]; });
+    if (alreadyOrdered) return makeNumbers(n);
+
+    return picked;
+  }
+
+  function sortedCopy() {
+    return state.numbers.slice().sort(function (a, b) { return a - b; });
+  }
+
+  function setHint(text, tone) {
+    el.hint.textContent = text;
+    el.hint.className = "hint" + (tone ? " " + tone : "");
+  }
+
+  /* ---------- 建立關卡 ---------- */
+
+  function newRound() {
+    state.numbers = makeNumbers(CARD_COUNT);
+    state.picked = [];
+    state.finished = false;
+
+    el.board.innerHTML = "";
+    el.result.hidden = true;
+    el.nextBtn.hidden = true;
+    el.resultOrder.innerHTML = "";
+
+    state.numbers.forEach(function (num, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "card";
+      btn.textContent = String(num);
+      btn.dataset.index = String(idx);
+      btn.dataset.rank = "";
+      btn.setAttribute("aria-label", "數字卡 " + num);
+      btn.style.animationDelay = (idx * 0.07) + "s";
+      btn.addEventListener("click", function () { pickCard(idx); });
+      el.board.appendChild(btn);
+    });
+
+    setHint("請點選最小的數字。", "");
+    renderHud();
+  }
+
+  function renderHud() {
+    el.round.textContent = state.round;
+    el.score.textContent = state.score;
+    el.streak.textContent = state.streak;
+  }
+
+  function cards() {
+    return Array.prototype.slice.call(el.board.querySelectorAll(".card"));
+  }
+
+  /* ---------- 點選邏輯 ---------- */
+
+  function pickCard(idx) {
+    if (state.finished) return;
+
+    var card = cards()[idx];
+    if (!card || card.classList.contains("picked")) return;
+
+    var target = sortedCopy()[state.picked.length];
+    var value = state.numbers[idx];
+
+    if (value === target) {
+      state.picked.push(idx);
+      card.classList.add("picked");
+      card.dataset.rank = "第 " + state.picked.length + " 位";
+      card.disabled = true;
+
+      if (state.picked.length < CARD_COUNT) {
+        setHint("很好！接著點選下一個較大的數字。", "good");
+      } else {
+        finish(true);
+      }
+    } else {
+      // 點錯了：記錄下來，直接結算，讓玩家看到正確答案
+      state.picked.push(idx);
+      finish(false, idx);
+    }
+  }
+
+  /* ---------- 結算 ---------- */
+
+  function finish(win, wrongIdx) {
+    state.finished = true;
+
+    var sorted = sortedCopy();
+    var list = cards();
+
+    list.forEach(function (card, i) {
+      card.disabled = true;
+      var v = state.numbers[i];
+      var rank = sorted.indexOf(v);            // 應排第幾位（0 起）
+
+      if (win) {
+        card.classList.add("correct");
+        card.dataset.rank = "第 " + (rank + 1) + " 位";
+      } else if (i === wrongIdx) {
+        card.classList.add("wrong");
+        card.dataset.rank = "點錯了";
+      } else if (state.picked.indexOf(i) !== -1) {
+        card.classList.add("correct");
+        card.dataset.rank = "第 " + (rank + 1) + " 位";
+      } else {
+        card.classList.add("dim");
+      }
+    });
+
+    // 分數與連勝
+    if (win) {
+      var gain = 10 + Math.min(state.streak * 2, 20);
+      state.score += gain;
+      state.streak += 1;
+      el.resultHead.textContent = "排隊完成！";
+      el.resultHead.className = "result-head win";
+      el.resultLine.innerHTML =
+        "這關拿到 <b>+" + gain + "</b> 分，連勝 <b>" + state.streak + "</b> 關。";
+      setHint("完全正確，太棒了！", "good");
+      el.nextBtn.textContent = "下一關";
+    } else {
+      state.streak = 0;
+      var chosen = state.numbers[wrongIdx];
+      var shouldPick = sorted[state.picked.length - 1];
+      el.resultHead.textContent = "順序錯了";
+      el.resultHead.className = "result-head lose";
+      el.resultLine.innerHTML =
+        "你點了 <b>" + chosen + "</b>，但這一步應該是 <b>" + shouldPick +
+        "</b>。正確順序見下方。";
+      setHint("沒關係，看清楚大小再試一次。", "bad");
+      el.nextBtn.textContent = "再挑戰一關";
+    }
+
+    el.resultOrder.innerHTML = sorted
+      .map(function (v) { return '<span class="chip">' + v + "</span>"; })
+      .join('<span class="arrow">→</span>');
+
+    renderHud();
+    el.result.hidden = false;
+    el.nextBtn.hidden = false;
+    el.nextBtn.focus({ preventScroll: true });
+  }
+
+  function goNext() {
+    state.round += 1;
+    newRound();
+  }
+
+  function resetGame() {
+    state.round = 1;
+    state.score = 0;
+    state.streak = 0;
+    newRound();
+  }
+
+  /* ---------- 事件 ---------- */
+
+  el.nextBtn.addEventListener("click", goNext);
+  el.resetBtn.addEventListener("click", resetGame);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && state.finished) {
+      e.preventDefault();
+      goNext();
+      return;
+    }
+    var n = parseInt(e.key, 10);
+    if (n >= 1 && n <= CARD_COUNT) {
+      e.preventDefault();
+      pickCard(n - 1);
+    }
+  });
+
+  /* ---------- 開場 ---------- */
+  newRound();
+})();
+</script>
+</body>
+</html>
